@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/.git
+**/.gitignore
+**/*.log
+**/.DS_Store
+**/.env
+**/*.db
+**/*.db-shm
+**/*.db-wal
+README.md
+**/.claude
+test

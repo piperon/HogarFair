@@ -1,0 +1,35 @@
+services:
+  hogar:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: hogar-app:latest
+    container_name: hogar
+    restart: unless-stopped
+    ports:
+      # Puerto host:contenedor. Cambia el 8080 si ya está ocupado en el NAS.
+      - "8080:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      # Ruta del archivo SQLite DENTRO del contenedor (persistido por el volumen)
+      DATABASE_PATH: /data/hogar.db
+      # IMPORTANTE: cambia este secreto por una cadena larga y aleatoria antes de desplegar
+      JWT_SECRET: "cambia-esto-por-un-secreto-largo-y-aleatorio-en-produccion"
+      # Duración del token de sesión
+      JWT_EXPIRES_IN: "30d"
+    volumes:
+      # Volumen persistente para la base de datos.
+      # En QNAP puedes mapear una carpeta compartida, p.ej.:
+      #   - /share/Container/hogar/data:/data
+      - hogar-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  hogar-data:
+    driver: local
