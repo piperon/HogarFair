@@ -23,4 +23,16 @@ db.pragma('foreign_keys = ON');
 const schema = readFileSync(join(__dirname, 'schema.sql'), 'utf8');
 db.exec(schema);
 
+// Migraciones aditivas: agregan columnas nuevas a bases de datos ya existentes
+// (CREATE TABLE IF NOT EXISTS no las toca si la tabla ya existía).
+const taskCols = db.prepare('PRAGMA table_info(tasks)').all().map((c) => c.name);
+if (!taskCols.includes('assigned_to')) {
+  db.exec('ALTER TABLE tasks ADD COLUMN assigned_to INTEGER REFERENCES users(id) ON DELETE SET NULL');
+}
+if (!taskCols.includes('status')) {
+  db.exec(
+    "ALTER TABLE tasks ADD COLUMN status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','in_progress','completed'))"
+  );
+}
+
 console.log(`[db] SQLite listo en ${DB_PATH}`);

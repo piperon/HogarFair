@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { api } from '../api.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import { useRealtime } from '../context/RealtimeContext.jsx';
 import { IconPlus, IconCheck, IconEdit, IconTrash, IconClose, IconRepeat } from '../components/Icons.jsx';
 
@@ -12,13 +13,19 @@ const RECURRENCES = [
 const REC_LABEL = Object.fromEntries(RECURRENCES.map((r) => [r.value, r.label]));
 
 export default function Tasks() {
+  const { user } = useAuth();
   const [tasks, setTasks] = useState([]);
+  const [members, setMembers] = useState([]);
   const [editing, setEditing] = useState(null); // tarea en edición o {} para nueva
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
-    const { tasks } = await api.get('/api/tasks');
+    const [{ tasks }, { members }] = await Promise.all([
+      api.get('/api/tasks'),
+      api.get('/api/household'),
+    ]);
     setTasks(tasks);
+    setMembers(members);
   }, []);
 
   useEffect(() => {
@@ -28,7 +35,9 @@ export default function Tasks() {
   useRealtime(
     useCallback(
       (ev) => {
-        if (ev.type === 'tasks:changed' || ev.type === 'task:completed') load().catch(() => {});
+        if (['tasks:changed', 'task:completed', 'task:assigned'].includes(ev.type)) {
+          load().catch(() => {});
+        }
       },
       [load]
     )
@@ -44,6 +53,10 @@ export default function Tasks() {
   async function remove(t) {
     if (!confirm(`¿Eliminar "${t.title}"?`)) return;
     await api.del(`/api/tasks/${t.id}`);
+    load();
+  }
+  async function assign(t, userId) {
+    await api.post(`/api/tasks/${t.id}/assign`, { user_id: userId });
     load();
   }
 
@@ -67,7 +80,8 @@ export default function Tasks() {
           </div>
         )}
         {pending.map((t) => (
-          <TaskRow key={t.id} task={t} onComplete={complete} onEdit={setEditing} onRemove={remove} />
+          <TaskRow key={t.id} task={t} members={members} currentUserId={user.id}
+                   onComplete={complete} onEdit={setEditing} onRemove={remove} onAssign={assign} />
         ))}
       </section>
 
@@ -77,7 +91,8 @@ export default function Tasks() {
           <h2 className="text-sm font-semibold text-slate-400 mb-2">Hechas · reaparecen según su ciclo</h2>
           <div className="space-y-2 opacity-60">
             {done.map((t) => (
-              <TaskRow key={t.id} task={t} onComplete={complete} onEdit={setEditing} onRemove={remove} done />
+              <TaskRow key={t.id} task={t} members={members} currentUserId={user.id}
+                       onComplete={complete} onEdit={setEditing} onRemove={remove} onAssign={assign} done />
             ))}
           </div>
         </section>
@@ -94,7 +109,12 @@ export default function Tasks() {
   );
 }
 
-function TaskRow({ task, onComplete, onEdit, onRemove, done }) {
+/** Iniciales de un nombre de usuario, para el chip de asignación. */
+function initials(username) {
+  return (username || '?').slice(0, 2).toUpperCase();
+}
+
+function TaskRow({ task, members, currentUserId, onComplete, onEdit, onRemove, onAssign, done }) {
   return (
     <div className="card p-3 flex items-center gap-3">
       <button
@@ -114,6 +134,33 @@ function TaskRow({ task, onComplete, onEdit, onRemove, done }) {
           <IconRepeat width={12} height={12} /> {REC_LABEL[task.recurrence]}
           {task.last_completed_by && ` · última: ${task.last_completed_by}`}
         </p>
+        {/* Asignación: chips por cada miembro del hogar, resaltado el activo */}
+        {members.length > 0 && (
+          <div className="flex items-center gap-1 mt-1.5">
+            {members.map((m) => {
+              const active = task.assigned_to === m.id;
+              return (
+                <button
+                  key={m.id}
+                  onClick={() => onAssign(task, active ? null : m.id)}
+                  title={active ? `Quitar asignación (${m.username})` : `Asignar a ${m.id === currentUserId ? 'mí' : m.username}`}
+                  className={`text-[10px] font-semibold rounded-full h-5 w-5 grid place-items-center border transition ${
+                    active
+                      ? 'bg-accent text-white border-accent'
+                      : 'border-ink-700 text-slate-500 hover:border-accent hover:text-accent-soft'
+                  }`}
+                >
+                  {initials(m.username)}
+                </button>
+              );
+            })}
+            {task.assigned_username && (
+              <span className="text-[11px] text-slate-500">
+                {task.assigned_to === currentUserId ? 'Mía' : `De ${task.assigned_username}`}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       <span className="chip bg-accent/15 text-accent-soft shrink-0">{task.points} pts</span>

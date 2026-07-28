@@ -6,6 +6,7 @@ import Login from './pages/Login.jsx';
 import Household from './pages/Household.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Tasks from './pages/Tasks.jsx';
+import MyTasks from './pages/MyTasks.jsx';
 import Shopping from './pages/Shopping.jsx';
 
 function Splash() {
@@ -30,6 +31,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/tareas" element={<Tasks />} />
+            <Route path="/mis-tareas" element={<MyTasks />} />
             <Route path="/compras" element={<Shopping />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

@@ -3,13 +3,14 @@ import { isPending, nextDue, startOfWeek } from '../lib/recurrence.js';
 import { broadcast } from '../ws.js';
 
 const RECURRENCES = ['none', 'daily', 'weekly', 'monthly'];
+const STATUSES = ['pending', 'in_progress', 'completed'];
 
 /** Devuelve el household_id del usuario o null. */
 function houseOf(userId) {
   return db.prepare('SELECT household_id FROM users WHERE id = ?').get(userId)?.household_id ?? null;
 }
 
-/** Adjunta a cada tarea su último completado + estado pendiente. */
+/** Adjunta a cada tarea su último completado, asignación y estado pendiente. */
 function decorateTasks(tasks) {
   const now = new Date();
   const lastStmt = db.prepare(
@@ -20,13 +21,20 @@ function decorateTasks(tasks) {
       ORDER BY c.completed_at DESC
       LIMIT 1`
   );
+  const userStmt = db.prepare('SELECT username FROM users WHERE id = ?');
   return tasks.map((t) => {
     const last = lastStmt.get(t.id);
+    const pending = isPending(t, last?.completed_at ?? null, now);
+    // El ciclo de recurrencia manda: si volvió a estar pendiente, un estado
+    // "completed" que quedó de un ciclo anterior ya no aplica.
+    const status = pending && t.status === 'completed' ? 'pending' : t.status;
     return {
       ...t,
+      status,
+      assigned_username: t.assigned_to ? userStmt.get(t.assigned_to)?.username ?? null : null,
       last_completed_at: last?.completed_at ?? null,
       last_completed_by: last?.username ?? null,
-      pending: isPending(t, last?.completed_at ?? null, now),
+      pending,
       next_due: nextDue(t, last?.completed_at ?? null),
     };
   });
@@ -75,7 +83,7 @@ export default async function taskRoutes(fastify) {
       return reply.code(404).send({ error: 'Tarea no encontrada' });
     }
 
-    const { title, points, recurrence, active } = request.body ?? {};
+    const { title, points, recurrence, active, status } = request.body ?? {};
     const newTitle = title !== undefined ? String(title).trim() : task.title;
     const newPoints =
       points !== undefined && Number.isFinite(+points)
@@ -83,10 +91,11 @@ export default async function taskRoutes(fastify) {
         : task.points;
     const newRec = RECURRENCES.includes(recurrence) ? recurrence : task.recurrence;
     const newActive = active !== undefined ? (active ? 1 : 0) : task.active;
+    const newStatus = STATUSES.includes(status) ? status : task.status;
 
     db.prepare(
-      'UPDATE tasks SET title = ?, points = ?, recurrence = ?, active = ? WHERE id = ?'
-    ).run(newTitle, newPoints, newRec, newActive, task.id);
+      'UPDATE tasks SET title = ?, points = ?, recurrence = ?, active = ?, status = ? WHERE id = ?'
+    ).run(newTitle, newPoints, newRec, newActive, newStatus, task.id);
 
     const updated = db.prepare('SELECT * FROM tasks WHERE id = ?').get(task.id);
     broadcast(houseId, 'tasks:changed', { reason: 'updated', id: task.id });
@@ -105,6 +114,41 @@ export default async function taskRoutes(fastify) {
     return { ok: true };
   });
 
+  // ---- Asignar tarea (a mí mismo, a mi pareja, o quitar asignación) -----
+  fastify.post('/api/tasks/:id/assign', guard, async (request, reply) => {
+    const houseId = houseOf(request.user.id);
+    const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(request.params.id);
+    if (!task || task.household_id !== houseId) {
+      return reply.code(404).send({ error: 'Tarea no encontrada' });
+    }
+
+    const { user_id } = request.body ?? {};
+    let assignedTo = null;
+    if (user_id !== null && user_id !== undefined) {
+      const target = db
+        .prepare('SELECT id, username FROM users WHERE id = ? AND household_id = ?')
+        .get(user_id, houseId);
+      if (!target) return reply.code(400).send({ error: 'Ese usuario no pertenece a tu hogar' });
+      assignedTo = target.id;
+    }
+
+    db.prepare('UPDATE tasks SET assigned_to = ? WHERE id = ?').run(assignedTo, task.id);
+    const updated = db.prepare('SELECT * FROM tasks WHERE id = ?').get(task.id);
+
+    broadcast(houseId, 'tasks:changed', { reason: 'assigned', id: task.id });
+    // Notifica a la pareja solo cuando le asignan una tarea a ella (no a uno mismo).
+    if (assignedTo && assignedTo !== request.user.id) {
+      broadcast(houseId, 'task:assigned', {
+        id: task.id,
+        title: task.title,
+        assigned_to: assignedTo,
+        by_user_id: request.user.id,
+        by_username: request.user.username,
+      });
+    }
+    return { task: decorateTasks([updated])[0] };
+  });
+
   // ---- Completar tarea (registra en historial) -------------------------
   fastify.post('/api/tasks/:id/complete', guard, async (request, reply) => {
     const houseId = houseOf(request.user.id);
@@ -117,6 +161,7 @@ export default async function taskRoutes(fastify) {
       `INSERT INTO task_completions (task_id, household_id, user_id, points)
        VALUES (?, ?, ?, ?)`
     ).run(task.id, houseId, request.user.id, task.points);
+    db.prepare("UPDATE tasks SET status = 'completed' WHERE id = ?").run(task.id);
 
     broadcast(houseId, 'tasks:changed', { reason: 'completed', id: task.id });
     // Evento enriquecido para notificar a la pareja (quién, qué y cuántos puntos).

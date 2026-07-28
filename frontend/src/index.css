@@ -3,11 +3,47 @@
 @tailwind utilities;
 
 @layer base {
+  /* Tokens de tema: valores por defecto = modo claro. La clase `.dark` en
+     <html> (activa por defecto, ver index.html) los sobreescribe abajo.
+     Así `bg-ink-950`, `text-slate-400`, etc. se adaptan solas sin tocar
+     cada componente. */
+  :root {
+    --ink-950: 248 250 252;
+    --ink-900: 255 255 255;
+    --ink-850: 255 255 255;
+    --ink-800: 226 232 240;
+    --ink-700: 203 213 225;
+    --ink-600: 148 163 184;
+
+    --slate-100: 15 23 42;
+    --slate-200: 30 41 59;
+    --slate-300: 51 65 85;
+    --slate-400: 71 85 105;
+    --slate-500: 100 116 139;
+    --slate-600: 148 163 184;
+  }
+
+  .dark {
+    --ink-950: 10 10 11;
+    --ink-900: 17 17 20;
+    --ink-850: 23 23 28;
+    --ink-800: 30 30 36;
+    --ink-700: 42 42 50;
+    --ink-600: 58 58 68;
+
+    --slate-100: 241 245 249;
+    --slate-200: 226 232 240;
+    --slate-300: 203 213 225;
+    --slate-400: 148 163 184;
+    --slate-500: 100 116 139;
+    --slate-600: 71 85 105;
+  }
+
   html {
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply bg-ink-950 text-slate-100 antialiased;
+    @apply bg-ink-950 text-slate-100 antialiased transition-colors duration-200;
     /* respeta el notch en iPhone */
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }

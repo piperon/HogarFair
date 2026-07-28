@@ -41,6 +41,16 @@ export function RealtimeProvider({ children }) {
           `${title} · +${points} pts`
         );
       }
+      // Notificación cuando mi pareja me asigna una tarea a mí
+      if (ev.type === 'task:assigned' && ev.payload?.assigned_to === user.id) {
+        const { by_username, title } = ev.payload;
+        pushToast({
+          emoji: '📌',
+          title: `${by_username} te asignó una tarea`,
+          body: title,
+        });
+        showLocalNotification(`${by_username} te asignó una tarea 📌`, title);
+      }
       // Reparto a las páginas suscritas (para refrescar sus datos)
       subscribers.current.forEach((fn) => {
         try {

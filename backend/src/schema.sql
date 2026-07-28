@@ -43,6 +43,9 @@ CREATE TABLE IF NOT EXISTS tasks (
   recurrence   TEXT    NOT NULL DEFAULT 'weekly'
                  CHECK (recurrence IN ('none','daily','weekly','monthly')),
   active       INTEGER NOT NULL DEFAULT 1,   -- 0 = archivada
+  assigned_to  INTEGER REFERENCES users(id) ON DELETE SET NULL,  -- NULL = sin asignar
+  status       TEXT    NOT NULL DEFAULT 'pending'
+                 CHECK (status IN ('pending','in_progress','completed')),
   created_at   TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 

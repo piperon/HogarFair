@@ -4,7 +4,7 @@
 //   - Navegación (HTML): network-first -> así el index.html siempre apunta a
 //     los bundles con hash actuales; si no hay red, cae al cacheado (offline).
 //   - Assets con hash: cache-first (son inmutables) con actualización en 2º plano.
-const CACHE = 'hogar-shell-v2';
+const CACHE = 'hogar-shell-v3';
 const SHELL = ['/', '/index.html', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {

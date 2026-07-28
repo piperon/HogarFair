@@ -1,9 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useTheme } from '../context/ThemeContext.jsx';
 import { useRealtime } from '../context/RealtimeContext.jsx';
 import NotifyPrompt from '../components/NotifyPrompt.jsx';
-import { IconLogout, IconUsers, IconRepeat } from '../components/Icons.jsx';
+import { IconLogout, IconUsers, IconRepeat, IconSun, IconMoon } from '../components/Icons.jsx';
 
 const REC_LABEL = { daily: 'Diario', weekly: 'Semanal', monthly: 'Mensual', none: 'Único' };
 
@@ -32,7 +33,8 @@ function BalanceBar({ members }) {
 }
 
 export default function Dashboard() {
-  const { user, logout, refreshUser } = useAuth();
+  const { logout, refreshUser } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [balance, setBalance] = useState(null);
   const [household, setHousehold] = useState(null);
   const [members, setMembers] = useState([]);
@@ -82,9 +84,18 @@ export default function Dashboard() {
           <h1 className="text-2xl font-bold">{household?.name ?? 'Hogar'}</h1>
           <p className="text-slate-400 text-sm">Balance de esta semana</p>
         </div>
-        <button onClick={logout} className="text-slate-500 hover:text-slate-300 p-2" title="Cerrar sesión">
-          <IconLogout width={20} height={20} />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={toggleTheme}
+            className="text-slate-500 hover:text-slate-300 p-2"
+            title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+          >
+            {theme === 'dark' ? <IconSun width={20} height={20} /> : <IconMoon width={20} height={20} />}
+          </button>
+          <button onClick={logout} className="text-slate-500 hover:text-slate-300 p-2" title="Cerrar sesión">
+            <IconLogout width={20} height={20} />
+          </button>
+        </div>
       </header>
 
       {/* Activar notificaciones locales */}
